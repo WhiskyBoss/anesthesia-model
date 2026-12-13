@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>麻醉藥物動力學模型 — PK/PD 教學模擬</title>
+<meta name="description" content="教育用藥物動力學/藥效學模型：一室與二室模型、效應室濃度、脈絡敏感半衰期、S 型 Emax 效應曲線。示意參數，絕非臨床給藥指引。">
+<style>
+:root{--bg:#0e1622;--card:#16233a;--card2:#1b2c49;--ink:#e8eef7;--mut:#9db2cc;--acc:#ffb347;--acc2:#4fc3f7;--ok:#7ee2a0;--bad:#ff8a80;--line:#2a3d5f}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.65}
+header{padding:20px 16px 8px;max-width:980px;margin:0 auto}
+h1{margin:0 0 4px;font-size:1.7rem}
+.sub{color:var(--mut);margin:0}
+main{max-width:980px;margin:0 auto;padding:8px 16px 24px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 8px;font-size:1.2rem}
+p{margin:6px 0}
+.mut{color:var(--mut);font-size:.92rem}
+.disclaimer{background:#3a1414;border:2px solid var(--bad);border-radius:14px;padding:14px 16px;font-weight:600}
+.disclaimer .big{color:var(--bad);font-size:1.1rem}
+canvas{width:100%;height:auto;display:block;background:#0a111d;border:1px solid var(--line);border-radius:10px}
+.grid{display:grid;gap:10px}
+@media(min-width:680px){.grid2{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:1fr 1fr 1fr}}
+label.ctl{display:block;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.95rem}
+label.ctl b{color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 2px}
+button{background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:.95rem;cursor:pointer}
+button:hover,button.on{border-color:var(--acc);color:var(--acc)}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}
+.stat{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+.stat .v{font-size:1.2rem;font-weight:700;color:var(--acc2)}
+.stat .k{font-size:.85rem;color:var(--mut)}
+.formula{font-family:ui-monospace,Menlo,monospace;background:#0a111d;border:1px solid var(--line);border-radius:8px;padding:8px 12px;overflow-x:auto;white-space:nowrap;font-size:.92rem}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+th{color:var(--acc2)}
+footer{max-width:980px;margin:0 auto;padding:0 16px 32px;color:var(--mut);font-size:.92rem}
+.legend span{margin-right:14px}
+.sw{display:inline-block;width:14px;height:4px;vertical-align:middle;margin-right:5px;border-radius:2px}
+</style>
+</head>
+<body>
+<header>
+<h1>💉 麻醉藥物動力學模型（PK/PD 教學模擬）</h1>
+<p class="sub">一室／二室模型、效應室濃度、脈絡敏感半衰期、麻醉深度指數概念曲線 —— 用微分方程即時積分的互動教學模型。</p>
+</header>
+<main>
+<section class="disclaimer" role="alert">
+<p class="big">🚨 非醫療建議聲明 — 絕對不是臨床給藥指引</p>
+<p>本站僅供教育用途，非醫療建議，不能用於診斷或治療。<strong>本站所有藥物皆為虛構的「示意藥物」，參數為教學示意參數，劑量與濃度使用任意示意單位，與任何真實藥物、真實劑量無關，絕對不可用於臨床給藥、麻醉或任何醫療決策。</strong>真實麻醉必須由合格麻醉專科醫師在完整監測下執行。</p>
+</section>
+
+<section class="card">
+<h2>1. 模型與示意藥物</h2>
+<p><strong>藥物動力學（PK）</strong>描述藥物在體內的分布與排除：中央室（血液＋血流豐富組織）與周邊室（肌肉、脂肪等）之間來回分布，藥物由中央室以清除率 CL 排出。<strong>效應室</strong>是假想的「作用部位」，其濃度 Ce 以速率常數 ke0 落後追隨血中濃度 Cp——這解釋了為什麼推注後藥效不會瞬間達到高峰。<strong>藥效學（PD）</strong>則以 S 型 Emax 曲線把 Ce 換算成效應強度。</p>
+<p class="formula">dA₁/dt = 輸注速率 − (k₁₀+k₁₂)A₁ + k₂₁A₂　｜　dA₂/dt = k₁₂A₁ − k₂₁A₂　｜　dCe/dt = ke0(Cp − Ce)</p>
+<p class="mut">其中 k₁₀=CL/V₁、k₁₂=Q/V₁、k₂₁=Q/V₂。數值以 RK4 法積分（步長 0.05 分鐘）。所有參數皆為示意參數。</p>
+<div class="presets" id="drugPresets">
+<button data-drug="A">示意藥物 A（快速、分布快）</button>
+<button data-drug="B">示意藥物 B（中速）</button>
+<button data-drug="C">示意藥物 C（慢速、易蓄積）</button>
+</div>
+<div class="presets" id="modelBtns">
+<button data-model="2">二室模型</button>
+<button data-model="1">一室模型（無周邊室）</button>
+</div>
+<div class="presets" id="scenarioBtns">
+<button data-scenario="bolus">情境：單次推注</button>
+<button data-scenario="infusion">情境：持續輸注</button>
+<button data-scenario="both">情境：推注＋輸注</button>
+</div>
+<div class="grid grid3">
+<label class="ctl">推注量（示意單位）：<b id="bolusVal">100</b>
+<input type="range" id="bolus" min="0" max="300" step="10" value="100"></label>
+<label class="ctl">輸注速率（單位/分鐘）：<b id="rateVal">4</b>
+<input type="range" id="rate" min="0" max="12" step="0.5" value="4"></label>
+<label class="ctl">輸注時間（分鐘）：<b id="durVal">60</b>
+<input type="range" id="dur" min="5" max="480" step="5" value="60"></label>
+</div>
+</section>
+
+<section class="card">
+<h2>2. 濃度—時間曲線與麻醉深度指數概念</h2>
+<p class="legend"><span><i class="sw" style="background:#4fc3f7"></i>血中濃度 Cp</span><span><i class="sw" style="background:#ffb347"></i>效應室濃度 Ce</span><span><i class="sw" style="background:#7ee2a0"></i>深度指數概念（100=清醒）</span></p>
+<canvas id="concCanvas" width="920" height="400" aria-label="濃度時間曲線"></canvas>
+<div class="stats">
+<div class="stat"><div class="v" id="stPeakCp">—</div><div class="k">Cp 峰值（示意單位）</div></div>
+<div class="stat"><div class="v" id="stPeakCe">—</div><div class="k">Ce 峰值（示意單位）</div></div>
+<div class="stat"><div class="v" id="stTPeakCe">—</div><div class="k">Ce 達峰時間</div></div>
+<div class="stat"><div class="v" id="stMinIndex">—</div><div class="k">深度指數最低點（概念）</div></div>
+<div class="stat"><div class="v" id="stHalf">—</div><div class="k">停藥後 Cp 降半時間</div></div>
+<div class="stat"><div class="v" id="stWake">—</div><div class="k">指數回到 80 的時間（概念）</div></div>
+</div>
+<p class="mut">「深度指數」是把效應換算成 100（清醒）往下掉的概念曲線，靈感來自臨床腦電圖指數的<strong>概念</strong>，但本站公式與數字純屬教學示意，與任何真實監測儀器無關。</p>
+<p class="formula">效應 E = Ce^γ / (Ce^γ + EC50^γ)　｜　深度指數（概念）= 100 × (1 − E)</p>
+</section>
+
+<section class="card">
+<h2>3. 為什麼輸注時間很重要：脈絡敏感半衰期</h2>
+<p>輸注越久，周邊室（尤其脂肪）蓄積越多藥物；停藥後這些藥物慢慢回流到血液，使濃度下降變慢。因此「停藥後濃度降一半所需的時間」不是固定值，而取決於輸注了多久——稱為<strong>脈絡敏感半衰期</strong>（context-sensitive half-time, CSHT）。一室模型沒有周邊室，半衰期恆定（ln2/k₁₀）；二室模型則隨輸注時間拉長。</p>
+<canvas id="cshtCanvas" width="920" height="360" aria-label="脈絡敏感半衰期曲線"></canvas>
+<div class="stats">
+<div class="stat"><div class="v" id="stCshtNow">—</div><div class="k">目前輸注時間的 CSHT</div></div>
+<div class="stat"><div class="v" id="stCsht10">—</div><div class="k">輸注 10 分鐘的 CSHT</div></div>
+<div class="stat"><div class="v" id="stCsht480">—</div><div class="k">輸注 480 分鐘的 CSHT</div></div>
+<div class="stat"><div class="v" id="stTermHalf">—</div><div class="k">末端半衰期（β 相）</div></div>
+</div>
+<p id="cshtMsg"></p>
+</section>
+
+<section class="card">
+<h2>4. 進階：自行調整示意參數</h2>
+<p class="mut">以下全部是示意參數（任意單位），調整後上方曲線即時重算。試著把 ke0 調小，看 Ce 達峰如何變慢；把 Q 調大、V₂ 調大，看蓄積與 CSHT 如何拉長。</p>
+<div class="grid grid3">
+<label class="ctl">清除率 CL：<b id="clVal">—</b><input type="range" id="cl" min="0.2" max="4" step="0.1"></label>
+<label class="ctl">中央室容積 V₁：<b id="v1Val">—</b><input type="range" id="v1" min="2" max="30" step="1"></label>
+<label class="ctl">室間清除率 Q：<b id="qVal">—</b><input type="range" id="q" min="0" max="4" step="0.1"></label>
+<label class="ctl">周邊室容積 V₂：<b id="v2Val">—</b><input type="range" id="v2" min="5" max="200" step="5"></label>
+<label class="ctl">ke0（/分鐘）：<b id="ke0Val">—</b><input type="range" id="ke0" min="0.02" max="2" step="0.02"></label>
+<label class="ctl">EC50（示意濃度）：<b id="ec50Val">—</b><input type="range" id="ec50" min="0.5" max="10" step="0.25"></label>
+<label class="ctl">γ（Hill 係數）：<b id="gammaVal">—</b><input type="range" id="gamma" min="0.5" max="5" step="0.25"></label>
+</div>
+<table>
+<thead><tr><th>示意藥物</th><th>CL</th><th>V₁</th><th>Q</th><th>V₂</th><th>ke0</th><th>EC50</th><th>性格（教學比喻）</th></tr></thead>
+<tbody id="drugTable"></tbody>
+</table>
+<p class="mut">三種示意藥物只是參數組合的教學範例，不對應任何真實藥物；真實藥物的參數需由臨床研究測定，且個體差異（年齡、體重、器官功能、併用藥物）巨大。</p>
+</section>
+
+<section class="card">
+<h2>模型說明與限制</h2>
+<ul>
+<li>線性 PK 假設：清除與分布速率與濃度成正比；真實藥物可能有非線性、代謝產物活性、蛋白結合變化等。</li>
+<li>效應室與 Emax 曲線是概念模型；真實麻醉深度無法由單一濃度決定。</li>
+<li>所有參數、劑量、濃度皆為示意，<strong>絕對不可用於臨床給藥</strong>。</li>
+</ul>
+</section>
+</main>
+<footer>
+<p><strong>非醫療建議：</strong>本站僅供教育用途，非醫療建議，不能用於診斷或治療。所有藥物與參數皆為虛構示意，絕對不是臨床給藥指引；真實麻醉必須由合格麻醉專科醫師執行。</p>
+<p>單一 HTML 檔案、無外部依賴、可離線使用。</p>
+</footer>
+<script>
+'use strict';
+/* ===== PK/PD 教學模型：示意參數、任意單位，絕非臨床指引 ===== */
+var DRUGS = {
+  A:{ name:'示意藥物 A', CL:2.0, V1:10, Q:1.6, V2:40,  ke0:0.80, EC50:2.5, gamma:2.0, note:'快速起效、分布快、蓄積少' },
+  B:{ name:'示意藥物 B', CL:1.0, V1:12, Q:0.9, V2:80,  ke0:0.25, EC50:3.0, gamma:2.5, note:'中速起效、中等蓄積' },
+  C:{ name:'示意藥物 C', CL:0.5, V1:14, Q:0.5, V2:160, ke0:0.08, EC50:3.5, gamma:3.0, note:'慢速起效、周邊室大、易蓄積' }
+};
+function rateConstants(p){
+  return { k10:p.CL/p.V1, k12:(p.Q||0)/p.V1, k21:p.V2? (p.Q||0)/p.V2 : 0 };
+}
+/* 二室模型特徵值（α, β）；一室時 β=k10 */
+function eigenvalues(p){
+  var k=rateConstants(p);
+  if(!p.Q || !p.V2) return { alpha:k.k10, beta:k.k10 };
+  var s=k.k10+k.k12+k.k21, pr=k.k10*k.k21;
+  var disc=Math.sqrt(Math.max(0,s*s-4*pr));
+  return { alpha:(s+disc)/2, beta:(s-disc)/2 };
+}
+function terminalHalfLife(p){ return Math.LN2/eigenvalues(p).beta; }
+function effectFraction(Ce, EC50, gamma){
+  if(Ce<=0) return 0;
+  var a=Math.pow(Ce,gamma), b=Math.pow(EC50,gamma);
+  return a/(a+b);
+}
+function depthIndex(Ce, EC50, gamma){ return 100*(1-effectFraction(Ce,EC50,gamma)); }
+
+/* RK4 積分。opts: {bolus, rate, duration, tEnd, dt, compartments}
+   回傳 {t:[], cp:[], ce:[], index:[], peakCp, peakCe, tPeakCe, minIndex} */
+function simulate(p, opts){
+  opts=opts||{};
+  var bolus=opts.bolus||0, rate=opts.rate||0, dur=opts.duration||0;
+  var dt=opts.dt||0.05;
+  var tEnd=opts.tEnd!=null?opts.tEnd:Math.max(120, dur+180);
+  var twoComp = opts.compartments!==1 && p.Q>0 && p.V2>0;
+  var k=rateConstants(p);
+  var A1=bolus, A2=0, Ce=0;
+  var t=[],cp=[],ce=[],idx=[];
+  function deriv(a1,a2,ceNow,rin){
+    var Cp=a1/p.V1;
+    return [
+      rin-(k.k10+(twoComp?k.k12:0))*a1+(twoComp?k.k21*a2:0),
+      twoComp? k.k12*a1-k.k21*a2 : 0,
+      p.ke0*(Cp-ceNow)
+    ];
+  }
+  var steps=Math.round(tEnd/dt);
+  for(var i=0;i<=steps;i++){
+    var time=i*dt, Cp=A1/p.V1;
+    t.push(time); cp.push(Cp); ce.push(Ce); idx.push(depthIndex(Ce,p.EC50,p.gamma));
+    if(i===steps) break;
+    var rin = time<dur ? rate : 0;
+    var rin2 = (time+dt/2)<dur ? rate : 0;
+    var rin3 = (time+dt)<dur ? rate : 0;
+    var d1=deriv(A1,A2,Ce,rin);
+    var d2=deriv(A1+d1[0]*dt/2,A2+d1[1]*dt/2,Ce+d1[2]*dt/2,rin2);
+    var d3=deriv(A1+d2[0]*dt/2,A2+d2[1]*dt/2,Ce+d2[2]*dt/2,rin2);
+    var d4=deriv(A1+d3[0]*dt,A2+d3[1]*dt,Ce+d3[2]*dt,rin3);
+    A1+=dt/6*(d1[0]+2*d2[0]+2*d3[0]+d4[0]);
+    A2+=dt/6*(d1[1]+2*d2[1]+2*d3[1]+d4[1]);
+    Ce+=dt/6*(d1[2]+2*d2[2]+2*d3[2]+d4[2]);
+    if(A1<0)A1=0; if(A2<0)A2=0; if(Ce<0)Ce=0;
+  }
+  var peakCp=0,peakCe=0,tPeakCe=0,minIndex=100;
+  for(var j=0;j<t.length;j++){
+    if(cp[j]>peakCp)peakCp=cp[j];
+    if(ce[j]>peakCe){peakCe=ce[j];tPeakCe=t[j];}
+    if(idx[j]<minIndex)minIndex=idx[j];
+  }
+  return { t:t, cp:cp, ce:ce, index:idx, peakCp:peakCp, peakCe:peakCe,
+           tPeakCe:tPeakCe, minIndex:minIndex, dt:dt };
+}
+/* 脈絡敏感半衰期：以固定速率輸注 duration 分鐘後停藥，Cp 降至停藥時一半所需時間 */
+function contextSensitiveHalfTime(p, duration, compartments){
+  var rate=1; /* 任意速率，線性模型下 CSHT 與速率無關 */
+  var sim=simulate(p,{bolus:0,rate:rate,duration:duration,
+    tEnd:duration+4000,dt:0.1,compartments:compartments});
+  var iStop=Math.round(duration/sim.dt);
+  var cStop=sim.cp[iStop];
+  if(cStop<=0) return 0;
+  for(var i=iStop;i<sim.t.length;i++){
+    if(sim.cp[i]<=cStop/2){
+      /* 線性內插 */
+      var c0=sim.cp[i-1],c1=sim.cp[i];
+      var frac=c0===c1?0:(c0-cStop/2)/(c0-c1);
+      return sim.t[i-1]+frac*sim.dt-duration;
+    }
+  }
+  return Infinity;
+}
+/* 停藥後 Cp 降半時間（給定完整情境模擬結果與停藥時間） */
+function decrementTime(sim, stopTime, fraction){
+  var iStop=Math.min(sim.t.length-1,Math.round(stopTime/sim.dt));
+  var cStop=sim.cp[iStop];
+  if(cStop<=0) return null;
+  var target=cStop*(1-fraction);
+  for(var i=iStop;i<sim.t.length;i++){
+    if(sim.cp[i]<=target) return sim.t[i]-stopTime;
+  }
+  return null;
+}
+function timeIndexRecovers(sim, threshold){
+  var below=false;
+  for(var i=0;i<sim.t.length;i++){
+    if(sim.index[i]<threshold) below=true;
+    else if(below && sim.index[i]>=threshold) return sim.t[i];
+  }
+  return null;
+}
+
+var state={ drug:'A', compartments:2, scenario:'both',
+  bolus:100, rate:4, duration:60,
+  params:Object.assign({},DRUGS.A) };
+function $(id){ return document.getElementById(id); }
+function fmt(x,d){ return isFinite(x)? x.toFixed(d==null?2:d) : '∞'; }
+
+function currentSim(){
+  var bolus = state.scenario==='infusion' ? 0 : state.bolus;
+  var rate  = state.scenario==='bolus' ? 0 : state.rate;
+  var dur   = state.scenario==='bolus' ? 0 : state.duration;
+  var tEnd  = Math.max(180, dur+240);
+  return { sim:simulate(state.params,{bolus:bolus,rate:rate,duration:dur,tEnd:tEnd,dt:0.1,compartments:state.compartments}),
+           stopTime:dur, tEnd:tEnd };
+}
+function drawChart(cv, series, opts){
+  var ctx=cv.getContext && cv.getContext('2d'); if(!ctx) return;
+  var W=cv.width,H=cv.height; ctx.clearRect(0,0,W,H);
+  var L=58,R=W-58,T=30,B=H-44;
+  var xMax=opts.xMax, yMax=opts.yMax;
+  function X(x){ return L+x/xMax*(R-L); }
+  function Y(y){ return B-y/yMax*(B-T); }
+  ctx.strokeStyle='#2a3d5f'; ctx.fillStyle='#9db2cc'; ctx.font='13px sans-serif'; ctx.lineWidth=1;
+  for(var g=0;g<=4;g++){
+    var yv=yMax*g/4;
+    ctx.beginPath();ctx.moveTo(L,Y(yv));ctx.lineTo(R,Y(yv));ctx.stroke();
+    ctx.fillText(fmt(yv,yv<10?1:0),8,Y(yv)+4);
+  }
+  var xTicks=opts.xTicks||[0,60,120,180,240,300,360,420,480,540,600,660,720];
+  xTicks.forEach(function(xv){ if(xv<=xMax) ctx.fillText(xv+'',X(xv)-8,H-22); });
+  ctx.fillText(opts.xLabel,L,H-6);
+  ctx.fillText(opts.yLabel,8,18);
+  if(opts.vline!=null && opts.vline>0 && opts.vline<xMax){
+    ctx.strokeStyle='#ff8a80'; ctx.setLineDash([6,5]); ctx.beginPath();
+    ctx.moveTo(X(opts.vline),T); ctx.lineTo(X(opts.vline),B); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle='#ff8a80'; ctx.fillText(opts.vlineLabel||'',X(opts.vline)+6,T+14);
+  }
+  series.forEach(function(s){
+    ctx.strokeStyle=s.color; ctx.lineWidth=2.5; ctx.beginPath();
+    var started=false;
+    for(var i=0;i<s.x.length;i++){
+      var y=s.y[i]*(s.scale||1);
+      if(y>yMax*1.02) y=yMax*1.02;
+      var px=X(s.x[i]), py=Y(y);
+      if(!started){ctx.moveTo(px,py);started=true;} else ctx.lineTo(px,py);
+    }
+    ctx.stroke(); ctx.lineWidth=1;
+  });
+}
+var CSHT_DURATIONS=[1,5,10,20,30,60,120,240,360,480];
+function cshtCurve(){
+  return CSHT_DURATIONS.map(function(d){
+    return { duration:d, csht:contextSensitiveHalfTime(state.params,d,state.compartments) };
+  });
+}
+function render(){
+  $('bolusVal').textContent=state.bolus;
+  $('rateVal').textContent=state.rate;
+  $('durVal').textContent=state.duration;
+  ['cl','v1','q','v2','ke0','ec50','gamma'].forEach(function(id){
+    var key={cl:'CL',v1:'V1',q:'Q',v2:'V2',ke0:'ke0',ec50:'EC50',gamma:'gamma'}[id];
+    $(id).value=state.params[key];
+    $(id+'Val').textContent=state.params[key];
+  });
+  document.querySelectorAll('#drugPresets button').forEach(function(b){
+    b.classList.toggle('on',b.getAttribute('data-drug')===state.drug); });
+  document.querySelectorAll('#modelBtns button').forEach(function(b){
+    b.classList.toggle('on',+b.getAttribute('data-model')===state.compartments); });
+  document.querySelectorAll('#scenarioBtns button').forEach(function(b){
+    b.classList.toggle('on',b.getAttribute('data-scenario')===state.scenario); });
+
+  var r=currentSim(), sim=r.sim;
+  var yMax=Math.max(sim.peakCp,sim.peakCe)*1.15||1;
+  drawChart($('concCanvas'),[
+    {x:sim.t,y:sim.cp,color:'#4fc3f7'},
+    {x:sim.t,y:sim.ce,color:'#ffb347'},
+    {x:sim.t,y:sim.index,color:'#7ee2a0',scale:yMax/100}
+  ],{xMax:r.tEnd,yMax:yMax,xLabel:'時間（分鐘）',yLabel:'濃度（示意單位）／指數（縮放）',
+     vline:r.stopTime,vlineLabel:'停藥'});
+  $('stPeakCp').textContent=fmt(sim.peakCp);
+  $('stPeakCe').textContent=fmt(sim.peakCe);
+  $('stTPeakCe').textContent=fmt(sim.tPeakCe,1)+' 分鐘';
+  $('stMinIndex').textContent=fmt(sim.minIndex,0);
+  var half=decrementTime(sim,r.stopTime,0.5);
+  $('stHalf').textContent=half==null?'—（未降半）':fmt(half,1)+' 分鐘';
+  var wake=timeIndexRecovers(sim,80);
+  $('stWake').textContent=wake==null?'—':fmt(wake,0)+' 分鐘';
+
+  var curve=cshtCurve();
+  var cshtMax=Math.max.apply(null,curve.map(function(c){return isFinite(c.csht)?c.csht:0;}))*1.15||1;
+  drawChart($('cshtCanvas'),[
+    {x:curve.map(function(c){return c.duration;}),
+     y:curve.map(function(c){return isFinite(c.csht)?c.csht:cshtMax;}),
+     color:'#ffb347'}
+  ],{xMax:480,yMax:cshtMax,xLabel:'輸注時間（分鐘）',yLabel:'CSHT（分鐘）',
+     xTicks:[0,60,120,240,360,480]});
+  var cshtNow=contextSensitiveHalfTime(state.params,state.duration,state.compartments);
+  $('stCshtNow').textContent=fmt(cshtNow,1)+' 分鐘';
+  $('stCsht10').textContent=fmt(contextSensitiveHalfTime(state.params,10,state.compartments),1)+' 分鐘';
+  $('stCsht480').textContent=fmt(contextSensitiveHalfTime(state.params,480,state.compartments),1)+' 分鐘';
+  $('stTermHalf').textContent=fmt(terminalHalfLife(state.params),1)+' 分鐘';
+  $('cshtMsg').textContent= state.compartments===1
+    ? '📉 一室模型沒有周邊室蓄積，CSHT 恆等於 ln2/k₁₀，與輸注多久無關——但真實藥物幾乎都有分布相，這正是二室模型存在的理由。'
+    : '📈 二室模型：輸注越久，周邊室蓄積越多，停藥後回流使濃度下降變慢，CSHT 隨輸注時間拉長（示意參數）。這就是為什麼長時間輸注後「醒來變慢」。';
+}
+function setDrug(id){
+  if(!DRUGS[id]) return false;
+  state.drug=id; state.params=Object.assign({},DRUGS[id]); render(); return true;
+}
+function setModel(n){ state.compartments=n===1?1:2; render(); return state.compartments; }
+function setScenario(s){
+  if(['bolus','infusion','both'].indexOf(s)<0) return false;
+  state.scenario=s; render(); return true;
+}
+$('drugTable').innerHTML=Object.keys(DRUGS).map(function(id){
+  var d=DRUGS[id];
+  return '<tr><td>'+d.name+'</td><td>'+d.CL+'</td><td>'+d.V1+'</td><td>'+d.Q+'</td><td>'+d.V2+
+    '</td><td>'+d.ke0+'</td><td>'+d.EC50+'</td><td>'+d.note+'</td></tr>';
+}).join('');
+document.querySelectorAll('#drugPresets button').forEach(function(b){
+  b.addEventListener('click',function(){ setDrug(b.getAttribute('data-drug')); }); });
+document.querySelectorAll('#modelBtns button').forEach(function(b){
+  b.addEventListener('click',function(){ setModel(+b.getAttribute('data-model')); }); });
+document.querySelectorAll('#scenarioBtns button').forEach(function(b){
+  b.addEventListener('click',function(){ setScenario(b.getAttribute('data-scenario')); }); });
+[['bolus','bolus'],['rate','rate'],['dur','duration']].forEach(function(pair){
+  $(pair[0]).addEventListener('input',function(){ state[pair[1]]=parseFloat(this.value); render(); });
+});
+[['cl','CL'],['v1','V1'],['q','Q'],['v2','V2'],['ke0','ke0'],['ec50','EC50'],['gamma','gamma']].forEach(function(pair){
+  $(pair[0]).addEventListener('input',function(){
+    state.params[pair[1]]=parseFloat(this.value); state.drug='custom'; render(); });
+});
+render();
+
+window.__app={ state:state, DRUGS:DRUGS,
+  simulate:simulate, contextSensitiveHalfTime:contextSensitiveHalfTime,
+  decrementTime:decrementTime, timeIndexRecovers:timeIndexRecovers,
+  effectFraction:effectFraction, depthIndex:depthIndex,
+  rateConstants:rateConstants, eigenvalues:eigenvalues,
+  terminalHalfLife:terminalHalfLife, cshtCurve:cshtCurve,
+  setDrug:setDrug, setModel:setModel, setScenario:setScenario, render:render };
+</script>
+</body>
+</html>
